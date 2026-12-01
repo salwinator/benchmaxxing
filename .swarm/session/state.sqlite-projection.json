@@ -1,0 +1,525 @@
+{
+  "version": 3,
+  "writtenAt": 1796058110939,
+  "workflowSchema": "exact-task-v1",
+  "toolAggregates": {
+    "dispatch_lanes": {
+      "tool": "dispatch_lanes",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 217228
+    },
+    "dispatch_lanes_async": {
+      "tool": "dispatch_lanes_async",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 9
+    },
+    "execute": {
+      "tool": "execute",
+      "count": 5,
+      "successCount": 5,
+      "failureCount": 0,
+      "totalDuration": 217371
+    },
+    "glob": {
+      "tool": "glob",
+      "count": 8,
+      "successCount": 8,
+      "failureCount": 0,
+      "totalDuration": 309
+    },
+    "grep": {
+      "tool": "grep",
+      "count": 7,
+      "successCount": 7,
+      "failureCount": 0,
+      "totalDuration": 187
+    },
+    "opencode_session_move": {
+      "tool": "opencode_session_move",
+      "count": 1,
+      "successCount": 1,
+      "failureCount": 0,
+      "totalDuration": 29
+    },
+    "question": {
+      "tool": "question",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 12992
+    },
+    "read": {
+      "tool": "read",
+      "count": 11,
+      "successCount": 11,
+      "failureCount": 0,
+      "totalDuration": 84
+    },
+    "shell": {
+      "tool": "shell",
+      "count": 9,
+      "successCount": 9,
+      "failureCount": 0,
+      "totalDuration": 262
+    },
+    "skill": {
+      "tool": "skill",
+      "count": 1,
+      "successCount": 1,
+      "failureCount": 0,
+      "totalDuration": 2
+    },
+    "webfetch": {
+      "tool": "webfetch",
+      "count": 4,
+      "successCount": 4,
+      "failureCount": 0,
+      "totalDuration": 1831
+    },
+    "websearch": {
+      "tool": "websearch",
+      "count": 4,
+      "successCount": 4,
+      "failureCount": 0,
+      "totalDuration": 11487
+    },
+    "write": {
+      "tool": "write",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 11
+    }
+  },
+  "activeAgent": {
+    "ses_dd2b5e047ffeW8c9v9HtiMOTij": "critic_sounding_board",
+    "ses_dd2b71cadffehtZmR23O0JI1Nx": "sme",
+    "ses_dd2b71caeffeqauHnRvbSJCRg0": "sme",
+    "ses_dd2b7d961ffeJ8EYTw21gKu5d5": "architect",
+    "ses_dd2c25ad9ffeaXJ3ilYyYhvkCs": "architect"
+  },
+  "delegationChains": {},
+  "agentSessions": {
+    "ses_dd2b5e047ffeW8c9v9HtiMOTij": {
+      "agentName": "critic_sounding_board",
+      "lastToolCallTime": 1796056224051,
+      "lastAgentEventTime": 1796056224051,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1,
+        "critic_sounding_board": 1
+      },
+      "windows": {
+        "critic_sounding_board:1": {
+          "id": 1,
+          "agentName": "critic_sounding_board",
+          "startedAtMs": 1796056169827,
+          "toolCalls": 7,
+          "consecutiveErrors": 0,
+          "hardLimitHit": false,
+          "lastSuccessTimeMs": 1796056224027,
+          "recentToolCalls": [
+            {
+              "tool": "glob",
+              "argsHash": 2030257009703256800,
+              "timestamp": 1796056169828
+            },
+            {
+              "tool": "glob",
+              "argsHash": 12470795584846050000,
+              "timestamp": 1796056169828
+            },
+            {
+              "tool": "grep",
+              "argsHash": 4328902397113461000,
+              "timestamp": 1796056174794
+            },
+            {
+              "tool": "read",
+              "argsHash": 17363434143620006000,
+              "timestamp": 1796056177793
+            },
+            {
+              "tool": "glob",
+              "argsHash": 11671174678251708000,
+              "timestamp": 1796056205677
+            },
+            {
+              "tool": "read",
+              "argsHash": 3988966988380836000,
+              "timestamp": 1796056210207
+            },
+            {
+              "tool": "grep",
+              "argsHash": 13381546574478789000,
+              "timestamp": 1796056223987
+            }
+          ],
+          "warningIssued": false,
+          "warningReason": "",
+          "transientRetryCount": 0
+        }
+      },
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {},
+      "scopeViolationDetected": false,
+      "model_fallback_index": 0,
+      "modelFallbackExhausted": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "d065e12ac6e7"
+    },
+    "ses_dd2b71cadffehtZmR23O0JI1Nx": {
+      "agentName": "sme",
+      "lastToolCallTime": 1796056102462,
+      "lastAgentEventTime": 1796056102462,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1,
+        "sme": 1
+      },
+      "windows": {
+        "sme:1": {
+          "id": 1,
+          "agentName": "sme",
+          "startedAtMs": 1796056089458,
+          "toolCalls": 13,
+          "consecutiveErrors": 0,
+          "hardLimitHit": false,
+          "lastSuccessTimeMs": 1796056102435,
+          "recentToolCalls": [
+            {
+              "tool": "glob",
+              "argsHash": 6529083608193684000,
+              "timestamp": 1796056089465
+            },
+            {
+              "tool": "glob",
+              "argsHash": 5698470948567307000,
+              "timestamp": 1796056089465
+            },
+            {
+              "tool": "read",
+              "argsHash": 10032640080676168000,
+              "timestamp": 1796056089472
+            },
+            {
+              "tool": "glob",
+              "argsHash": 6952782585065635000,
+              "timestamp": 1796056092323
+            },
+            {
+              "tool": "shell",
+              "argsHash": 1201468865169050000,
+              "timestamp": 1796056092325
+            },
+            {
+              "tool": "glob",
+              "argsHash": 3432725257695620600,
+              "timestamp": 1796056092330
+            },
+            {
+              "tool": "read",
+              "argsHash": 6310145673176954000,
+              "timestamp": 1796056095436
+            },
+            {
+              "tool": "grep",
+              "argsHash": 7862794532749476000,
+              "timestamp": 1796056095436
+            },
+            {
+              "tool": "read",
+              "argsHash": 2010405906296794400,
+              "timestamp": 1796056095439
+            },
+            {
+              "tool": "read",
+              "argsHash": 6704925171023530000,
+              "timestamp": 1796056100318
+            },
+            {
+              "tool": "read",
+              "argsHash": 3834223727243806000,
+              "timestamp": 1796056100318
+            },
+            {
+              "tool": "read",
+              "argsHash": 14762507537170825000,
+              "timestamp": 1796056100321
+            },
+            {
+              "tool": "shell",
+              "argsHash": 12855107062597134000,
+              "timestamp": 1796056102401
+            }
+          ],
+          "warningIssued": false,
+          "warningReason": "",
+          "transientRetryCount": 0
+        }
+      },
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {},
+      "scopeViolationDetected": false,
+      "model_fallback_index": 0,
+      "modelFallbackExhausted": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "d065e12ac6e7"
+    },
+    "ses_dd2b71caeffeqauHnRvbSJCRg0": {
+      "agentName": "sme",
+      "lastToolCallTime": 1796056095272,
+      "lastAgentEventTime": 1796056095272,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1,
+        "sme": 1
+      },
+      "windows": {
+        "sme:1": {
+          "id": 1,
+          "agentName": "sme",
+          "startedAtMs": 1796056086352,
+          "toolCalls": 8,
+          "consecutiveErrors": 0,
+          "hardLimitHit": false,
+          "lastSuccessTimeMs": 1796056095216,
+          "recentToolCalls": [
+            {
+              "tool": "websearch",
+              "argsHash": 14758726710685596000,
+              "timestamp": 1796056086363
+            },
+            {
+              "tool": "websearch",
+              "argsHash": 891454948376706400,
+              "timestamp": 1796056086363
+            },
+            {
+              "tool": "websearch",
+              "argsHash": 17268122271594918000,
+              "timestamp": 1796056086374
+            },
+            {
+              "tool": "websearch",
+              "argsHash": 6407992053831409,
+              "timestamp": 1796056086374
+            },
+            {
+              "tool": "webfetch",
+              "argsHash": 9134537390468322000,
+              "timestamp": 1796056094416
+            },
+            {
+              "tool": "webfetch",
+              "argsHash": 444639341604858430,
+              "timestamp": 1796056094416
+            },
+            {
+              "tool": "webfetch",
+              "argsHash": 6083568100280137000,
+              "timestamp": 1796056094422
+            },
+            {
+              "tool": "webfetch",
+              "argsHash": 17597031170023418000,
+              "timestamp": 1796056094422
+            }
+          ],
+          "warningIssued": false,
+          "warningReason": "",
+          "transientRetryCount": 0
+        }
+      },
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {},
+      "scopeViolationDetected": false,
+      "model_fallback_index": 0,
+      "modelFallbackExhausted": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "d065e12ac6e7"
+    },
+    "ses_dd2b7d961ffeJ8EYTw21gKu5d5": {
+      "agentName": "architect",
+      "lastToolCallTime": 1796058110938,
+      "lastAgentEventTime": 1796058110936,
+      "delegationActive": false,
+      "activeInvocationId": 9,
+      "lastInvocationIdByAgent": {
+        "architect": 9
+      },
+      "windows": {},
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [
+        "ses_dd2b7d961ffeJ8EYTw21gKu5d5:unknown"
+      ],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {},
+      "scopeViolationDetected": false,
+      "model_fallback_index": 0,
+      "modelFallbackExhausted": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "d065e12ac6e7"
+    },
+    "ses_dd2c25ad9ffeaXJ3ilYyYhvkCs": {
+      "agentName": "architect",
+      "lastToolCallTime": 1796055936835,
+      "lastAgentEventTime": 1796055936816,
+      "delegationActive": false,
+      "activeInvocationId": 2,
+      "lastInvocationIdByAgent": {
+        "architect": 2
+      },
+      "windows": {},
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [
+        "ses_dd2c25ad9ffeaXJ3ilYyYhvkCs:unknown"
+      ],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {},
+      "scopeViolationDetected": false,
+      "model_fallback_index": 0,
+      "modelFallbackExhausted": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "d065e12ac6e7"
+    }
+  }
+}

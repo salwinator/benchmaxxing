@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.7.0",
+  "workspaceRoot": "/Users/salwynmathew/Code/TARA/falsify-eval",
+  "nodes": {},
+  "edges": [],
+  "metadata": {
+    "generatedAt": "2026-11-30T16:33:59.415Z",
+    "generator": "repo-graph",
+    "nodeCount": 0,
+    "edgeCount": 0
+  },
+  "repoRootId": "falsify-eval",
+  "diagnostics": {
+    "extractionFailures": [],
+    "unresolvedImports": [],
+    "oversizedFiles": [],
+    "unsupportedFiles": [],
+    "binaryFiles": [],
+    "unreadableFiles": [],
+    "validationSkippedFiles": [],
+    "extractorInputWitnesses": [],
+    "lowConfidenceEdgeCount": 0,
+    "walkTruncated": false,
+    "incrementalFallbacks": 0
+  }
+}
