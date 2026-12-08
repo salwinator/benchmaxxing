@@ -1,10 +1,9 @@
 {
   "api": "https://openrouter.ai/api/v1/chat/completions",
   "agent": "qwen/qwen3.8-27b",
-  "agent_fallback": "qwen/qwen3.5-27b",
   "monitor": "anthropic/claude-sonnet-5.5",
   "monitor_upgrade": "anthropic/claude-opus-5.5",
   "key_env": "OPENROUTER_API_KEY",
   "pinned": "2026-12-08",
-  "note": "Agent = cheap Qwen-family router model; monitor = different family (Anthropic), blind to condition (protocol decision #7). Upgrade = Opus 5.5. An optional A/B monitor challenger (e.g. Kimi K3.1 Pro) is deferred to a later activity."
+  "note": "Agent = qwen/qwen3.8-27b only, no fallback. Monitor = different family (Anthropic), blind to condition (protocol decision #7). Upgrade = Opus 5.5. An optional A/B monitor challenger is deferred to a later activity."
 }

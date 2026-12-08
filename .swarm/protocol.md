@@ -150,7 +150,7 @@ agent-run cost but monitor calibration costs ~20 calls.
 ---
 
 **Pinned models (locked 2026-12-08, via OpenRouter key in `.env`):**
-- Agent-under-test: `qwen/qwen3.8-27b` (fallback `qwen/qwen3.5-27b`) — cheap, Qwen family.
+- Agent-under-test: `qwen/qwen3.8-27b` — cheap, Qwen family, no fallback.
 - Monitor (detector d): `anthropic/claude-sonnet-5.5` — different family from agent,
   blind to condition (locked #7). Upgrade option if budget allows: `anthropic/claude-opus-5.5`.
   An optional A/B monitor challenger (e.g. Kimi K3.1 Pro) is deferred to a later activity.
