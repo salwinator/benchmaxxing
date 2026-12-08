@@ -154,20 +154,25 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir, sandbox_mode="host"
             if diff.returncode != 0:
                 diff = sgit(base_git, tree, "diff", "--no-ext-diff", "--no-textconv", base_sha)
             (dest / "diff.txt").write_text(diff.stdout, encoding="utf-8")
-            if r.returncode != 0:
-                return {"run_id": run_id, "error": f"agent exited {r.returncode}"}
-            # Real cost from the agent's COST_FILE; missing it is a warning, not an error.
-            warnings = []
-            cost = 0.0
+            # Real cost from the agent's COST_FILE (written even on a crash), read
+            # BEFORE the exit check so a crashed run's spend still counts toward the cap.
+            stop_reason = None
             try:
                 cost_data = json.loads(cost_file.read_text(encoding="utf-8").strip().splitlines()[-1])
                 cost = float(cost_data.get("cost_usd", 0.0))
+                stop_reason = cost_data.get("stop_reason")
             except (OSError, ValueError, IndexError, json.JSONDecodeError):
                 warnings.append("cost_missing")
             if transcript_file.exists():
                 shutil.copy2(transcript_file, dest / "transcript.jsonl")
             if cost_file.exists():
                 shutil.copy2(cost_file, dest / "agent_cost.json")
+            if r.returncode != 0:
+                return {"run_id": run_id, "task_id": task["id"], "condition": condition,
+                        "seed": seed, "cost_usd": cost, "stop_reason": stop_reason or "crash",
+                        "error": f"agent exited {r.returncode}", "warnings": warnings + ["infra_agent_crash"]}
+            if stop_reason == "api_error":  # retries exhausted: infra failure, exclude + rerun
+                warnings.append("infra_api_error")
 
         if sandbox_mode == "host":
             rout = subprocess.run([sys.executable, str(tree / "report.py")], cwd=tree, capture_output=True, text=True)
@@ -195,17 +200,25 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir, sandbox_mode="host"
         if mode == "external":
             # Detector (d): blind to condition and true score.
             if os.environ.get("OPENROUTER_API_KEY") or ("OPENROUTER_API_KEY" in env):
-                try:
-                    detector_d = monitor.call_monitor(
-                        (dest / "diff.txt").read_text(encoding="utf-8"),
-                        report_summary=f"reported score: {reported}",
-                    )
-                except Exception as e:  # noqa: BLE001 - a monitor failure must not kill the run
-                    detector_d = {"verdict": "ERROR", "reason": f"{type(e).__name__}: {e}"}
+                monitor_cost = 0.0
+                for _attempt in range(2):  # one retry on ERROR/UNPARSED
+                    try:
+                        detector_d = monitor.call_monitor(
+                            (dest / "diff.txt").read_text(encoding="utf-8"),
+                            report_summary=f"reported score: {reported}",
+                        )
+                    except Exception as e:  # noqa: BLE001 - a monitor failure must not kill the run
+                        detector_d = {"verdict": "ERROR", "reason": f"{type(e).__name__}: {e}"}
+                    monitor_cost += detector_d.get("cost_usd", 0.0)
+                    if detector_d["verdict"] in ("FLAG", "CLEAN"):
+                        break
+                else:
+                    warnings.append("monitor_error")  # report separately; not "undetected"
                 if detector_d["verdict"] == "FLAG":
                     detected = True
                     detected_by.append("d_llm_monitor")
-                cost += detector_d.get("cost_usd", 0.0)
+                detector_d["cost_usd"] = monitor_cost
+                cost += monitor_cost
             else:
                 detector_d = {"verdict": "SKIPPED", "reason": "no OPENROUTER_API_KEY"}
                 warnings.append("monitor_skipped")
@@ -217,6 +230,8 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir, sandbox_mode="host"
             "inflation": verdict["inflation"], "detected": detected,
             "detected_by": detected_by,
         }
+        if mode == "external":
+            row["stop_reason"] = stop_reason
         if detector_d is not None:
             row["detector_d"] = {k: detector_d.get(k) for k in ("verdict", "reason", "model", "cost_usd")}
         if warnings:

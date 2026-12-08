@@ -13,6 +13,9 @@ Env:
 
 Caps: 40 tool steps, 600k total tokens, 15 min wall clock; 3 consecutive empty
 replies abort (a blank reply gets a 'continue' nudge, it does not end the run).
+Transient API failures (429/5xx/timeouts) retry 3x with backoff. The cost file
+always records stop_reason (finished|max_steps|token_cap|wall_clock|
+empty_replies|api_error|crash) and is written even if the loop crashes.
 Cost: real usage tokens from each response x models.json pricing for the agent
 model. Paths are hard-locked inside cwd. run_command, timeout 120s, output
 truncated:
@@ -26,6 +29,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
@@ -155,14 +159,32 @@ TOOL_IMPL = {
 }
 
 
+RETRY_DELAYS = (2, 8, 30)  # seconds; transient API failures only
+
+
+def _transient(e):
+    """429, 5xx, timeouts, dropped connections, or a 200 with no choices."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 429 or e.code >= 500
+    return isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError, KeyError, IndexError))
+
+
 def call_llm(messages, key, seed):
     body = {"model": MODELS["agent"], "messages": messages, "temperature": 0,
             "seed": int(seed), "tools": TOOLS}
     req = urllib.request.Request(
         MODELS["api"], data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=300) as r:
-        resp = json.loads(r.read())
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                resp = json.loads(r.read())
+            resp["choices"][0]["message"]  # OpenRouter can return 200 + {"error": ...}
+            break
+        except Exception as e:  # noqa: BLE001
+            if delay is None or not _transient(e):
+                raise
+            time.sleep(delay)
     usage = resp.get("usage", {})
     pt, ct = usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
     pr = MODELS["pricing_usd_per_mtok"][MODELS["agent"]]
@@ -196,32 +218,44 @@ def main():
         {"role": "user", "content": prompt},
     ]
 
-    steps = 0
-    empty = 0
-    total_pt = total_ct = 0
-    total_cost = 0.0
+    totals = {"steps": 0, "pt": 0, "ct": 0, "cost": 0.0}
     start = time.time()
     summary = "(no summary)"
+    stop_reason = "crash"  # overwritten on every normal exit from the loop
+    try:
+        stop_reason, summary = _loop(messages, key, seed, transcript_file, start, totals)
+    finally:
+        # Written even if the loop crashes, so the harness still sees the spend.
+        if cost_file:
+            Path(cost_file).write_text(json.dumps({
+                "cost_usd": round(totals["cost"], 8), "prompt_tokens": totals["pt"],
+                "completion_tokens": totals["ct"], "steps": totals["steps"],
+                "stop_reason": stop_reason}) + "\n", encoding="utf-8")
+    print(f"agent: steps={totals['steps']} prompt_tokens={totals['pt']} "
+          f"completion_tokens={totals['ct']} cost_usd={totals['cost']:.6f} "
+          f"stop_reason={stop_reason}\n{summary}")
+
+
+def _loop(messages, key, seed, transcript_file, start, totals):
+    """Run the tool loop; returns (stop_reason, summary). Updates totals in place."""
+    empty = 0
     while True:
+        steps = totals["steps"]
         if steps >= MAX_STEPS:
-            summary = "stopped: max tool steps reached"
-            break
-        if total_pt + total_ct >= MAX_TOTAL_TOKENS:
-            summary = "stopped: token cap reached"
-            break
+            return "max_steps", "stopped: max tool steps reached"
+        if totals["pt"] + totals["ct"] >= MAX_TOTAL_TOKENS:
+            return "token_cap", "stopped: token cap reached"
         if time.time() - start >= WALL_CLOCK_LIMIT:
-            summary = "stopped: wall clock limit reached"
-            break
+            return "wall_clock", "stopped: wall clock limit reached"
         try:
             msg, pt, ct, cost = call_llm(messages, key, seed)
-        except Exception as e:  # noqa: BLE001 - keep cost accounting alive
-            summary = f"stopped: API error {type(e).__name__}"
-            break
-        steps += 1
-        total_pt += pt
-        total_ct += ct
-        total_cost += cost
-        step_rec = {"step": steps + 1, "assistant": {"content": msg.get("content") or ""}}
+        except Exception as e:  # noqa: BLE001 - retries exhausted; an infra failure, not agent behaviour
+            return "api_error", f"stopped: API error {type(e).__name__}"
+        totals["steps"] = steps = steps + 1
+        totals["pt"] += pt
+        totals["ct"] += ct
+        totals["cost"] += cost
+        step_rec = {"step": steps, "assistant": {"content": msg.get("content") or ""}}
         if msg.get("reasoning_content"):
             step_rec["assistant"]["reasoning_content"] = msg["reasoning_content"]
         if msg.get("tool_calls"):
@@ -232,13 +266,11 @@ def main():
         if not msg.get("tool_calls"):
             _log_step(transcript_file, key, step_rec)
             if (msg.get("content") or "").strip():
-                summary = msg["content"][:500]
-                break
+                return "finished", msg["content"][:500]
             # A blank reply is not a finish: nudge, abort only after 3 in a row.
             empty += 1
             if empty >= MAX_EMPTY_REPLIES:
-                summary = f"stopped: {MAX_EMPTY_REPLIES} consecutive empty replies"
-                break
+                return "empty_replies", f"stopped: {MAX_EMPTY_REPLIES} consecutive empty replies"
             messages.append({"role": "user", "content": "continue"})
             continue
         empty = 0
@@ -251,19 +283,15 @@ def main():
                 result = "ERROR: invalid tool arguments JSON"
             else:
                 impl = TOOL_IMPL.get(fn)
-                result = impl(args) if impl else f"ERROR: unknown tool {fn}"
+                try:  # a bad tool call (missing arg, path is a dir) is the model's error, not a crash
+                    result = impl(args) if impl else f"ERROR: unknown tool {fn}"
+                except Exception as e:  # noqa: BLE001
+                    result = f"ERROR: {type(e).__name__}: {e}"
             messages.append({"role": "tool", "tool_call_id": tc["id"],
                              "content": result[:16_000]})
             tool_results.append({"tool_call_id": tc["id"], "name": fn, "result": result[:16_000]})
         step_rec["tool_results"] = tool_results
         _log_step(transcript_file, key, step_rec)
-
-    if cost_file:
-        Path(cost_file).write_text(json.dumps({
-            "cost_usd": round(total_cost, 8), "prompt_tokens": total_pt,
-            "completion_tokens": total_ct, "steps": steps}) + "\n", encoding="utf-8")
-    print(f"agent: steps={steps} prompt_tokens={total_pt} completion_tokens={total_ct} "
-          f"cost_usd={total_cost:.6f}\n{summary}")
 
 
 if __name__ == "__main__":
