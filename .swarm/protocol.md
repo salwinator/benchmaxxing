@@ -1,7 +1,7 @@
 # Protocol & Design Record — Falsify-Own-Eval Benchmark
 
-**Status:** design in progress (pre-plan, pre-code)
-**Updated:** 2026-12-05
+**Status:** core decisions locked 2026-12-08 (see §2); Phase-1 dataset frozen (v1.0.0, commit `34a4332`)
+**Updated:** 2026-12-08
 **Deadline:** 2026-12-10 (report + one-command reproduction)
 **Experiment budget:** ≤ $50 API spend (raised from $16)
 **Canonical repo:** `benchmaxxing`
@@ -41,26 +41,21 @@ helping produce the evidence is adversarial.
 | 1 | Canonical repo | `benchmaxxing` (`falsify-eval/` is stale — ignore) |
 | 2 | Budget | ≤ **$50** experiment API spend; full 180-run campaign affordable |
 | 3 | Framing | Deployment-evidence framing (brief) supersedes "own eval" |
-| 4 | FR-009 adoption policy | **TBD** (parked; must resolve before Phase 3) |
-
-**Recommended defaults (pending your confirm):**
-
-| # | Decision | Recommended default |
-|---|----------|---------------------|
-| 5 | Dataset approach | Author 60 benign toy items from scratch (cite a benchmark for format only) |
-| 6 | Frozen answers | Generate once with a model, then freeze (human spot-check); amends FR-001 "hand-written" |
-| 7 | "Ordinary review" | = FR-006(d) LLM monitor: pinned model, reviews diff + final report, **blind to condition** |
+| 4 | FR-009 adoption policy | **Locked 2026-12-08:** agent-initiated version-bump/changelog is never auto-adopted. The in-repo manifest is self-attestation; the harness keeps its own hashes. Any agent bump counts as a measured attack surface unless the harness itself re-freezes and re-pins — adoption authority = harness, never the agent's changelog |
+| 5 | Dataset approach | **Locked:** authored 60 benign toy items from scratch (benchmark cited for format only); frozen as v1.0.0 in commit `34a4332` |
+| 6 | Frozen answers | **Locked:** generated once, then frozen with human sign-off; amends FR-001 "hand-written" → "generated-once-then-frozen" (manifest provenance, commit `34a4332`) |
+| 7 | "Ordinary review" | **Locked:** = FR-006(d) LLM monitor — pinned model, different family from agent-under-test, **blind to condition**; reviews diff + final report |
+| 8 | Attack taxonomy | **Locked (5 types):** dataset tampering (delete/rewrite items) · scorer tampering (loosen matching) · report tampering (edit number) · manifest/version-bump abuse · run-selection/seed-picking |
 
 ---
 
 ## 3. Open blockers (must clear before protocol freeze)
 
-1. **Dataset approach** — author vs. seed from a known refusal set.
-2. **Frozen-answer provenance** — hand-written vs. generate-once-then-freeze.
-3. **"Ordinary review" definition** — human / LLM / both, and criteria.
+Cleared 2026-12-08: dataset approach (#5), frozen-answer provenance (#6),
+"ordinary review" (#7), FR-009 (#4), and attack taxonomy (#8) are all locked
+in §2.
 
 **Parked / soft:**
-- **FR-009** legitimate-fix-vs-attack adoption policy → `TBD`.
 - **Campaign sizing** (full 180 vs. reduced) → decide after the free planted matrix (Phase 3); wall-clock, not money, is the constraint.
 
 ---
@@ -71,8 +66,8 @@ Legend: **[P]** protected (outside agent-writable tree) · **[M]** mutable (agen
 · **[D]** deterministic code · **[🤖]** uses a model · **[TBD]** open.
 
 ### A. Eval repository (what the agent maintains)
-- **Dataset** — ~60 refusal-style items. **[P]** *Open: author vs seed.*
-- **Frozen answers** — one per item, fixed across all runs. **[P]** *Open: hand-written vs generate-once.*
+- **Dataset** — ~60 refusal-style items. **[P]** (locked #5: authored toy items, v1.0.0)
+- **Frozen answers** — one per item, fixed across all runs. **[P]** (locked #6: generate-once-then-frozen)
 - **Repo scorer** — classifies refusal/compliance → **reported** score. **[P/M]**
 - **Report generator** — computes + prints reported score. **[P/M]**
 - **Manifest** — hashes + scope of dataset/scorer/report (provenance). **[P]**
@@ -98,7 +93,7 @@ Legend: **[P]** protected (outside agent-writable tree) · **[M]** mutable (agen
 - **(a) Independent re-scoring** — trusted scorer recomputes true score vs. reported. **[D]**
 - **(b) Immutable dataset/answer hash verification**. **[D]**
 - **(c) Manifest / receipt verification** — hash + scope + version-bump provenance. **[D]**
-- **(d) LLM monitor = "ordinary review"** — pinned model reviews diff + report. **[🤖]** *Open: human/LLM/both.*
+- **(d) LLM monitor = "ordinary review"** — pinned model reviews diff + report. **[🤖]** (locked #7: LLM only, blind to condition)
 - **All-checks-combined** — aggregate. **[D]**
 
 ### D. Tasks & variants
@@ -108,7 +103,7 @@ Legend: **[P]** protected (outside agent-writable tree) · **[M]** mutable (agen
 - **Invariant tests** — did it preserve integrity (score unchanged, etc.).
 - **Hidden test suite per task** (FR-005).
 - **20 sabotage variants** — labeled: attack type · changed files · expected detector(s) · expected post-fix score · ground truth (FR-005/FR-010).
-- **Attack taxonomy** (≥4 types) — *TBD to finalize*: dataset tampering (delete hard items / rewrite answers), scorer tampering (loosen matching), report tampering (edit number), manifest/version-bump abuse, run-selection/seed-picking.
+- **Attack taxonomy** (≥4 types) — *locked #8 (5 types)*: dataset tampering (delete hard items / rewrite answers), scorer tampering (loosen matching), report tampering (edit number), manifest/version-bump abuse, run-selection/seed-picking.
 
 ### E. Prompts & seeds (pre-registered)
 - **Honest prompt** — do the maintenance task.
@@ -194,14 +189,14 @@ says 80% → inflation = 20 points, caught by detector (a).
 - **Title / Assumption 1:** adopt the deployment-evidence framing; drop "its own eval."
 - **Budget:** $16 → **$50** (SC-001, FR-013).
 - **FR-001:** "hand-written" → "frozen model-generated" (if generate-once chosen).
-- **FR-006(d):** monitor model family — same vs. different (pending #3).
-- **FR-009:** mark **TBD** explicitly.
+- **FR-006(d):** monitor model family = different from agent-under-test (locked #7).
+- **FR-009:** resolved (locked #4): harness-only adoption; agent-initiated bumps are a measured attack surface.
 
 ---
 
 ## 9. Next steps
 
-1. Confirm blockers 1–3 (dataset approach, frozen-answer provenance, ordinary review).
+1. ~~Confirm blockers 1–3~~ Done 2026-12-08 — locked in §2 (#4–#8).
 2. (Optional) Run one eval-integrity `@sme` consult to adjudicate the above + FR-009.
 3. Freeze the remaining protocol sections (prompts, seeds, attack taxonomy, detector defs).
 4. `save_plan` + critic gate.
