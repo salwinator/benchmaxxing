@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Agent loop for --mode external. Run as: python3 harness/agent.py
+
+cwd = the sandbox tree (a fresh git repo containing only the eval-repo files).
+Env:
+  PROMPT_FILE          path to the task prompt text
+  SEED                 seed passed to the model API
+  OPENROUTER_API_KEY   API key (never printed or logged)
+  COST_FILE            path where the final cost JSON line is written
+
+Caps: 40 tool steps, 300k total tokens, 15 min wall clock.
+Cost: real usage tokens from each response x models.json pricing for the agent
+model. Paths are hard-locked inside cwd; run_command executes with a scrubbed
+env (PATH + HOME=cwd), timeout 120s, stdout/stderr truncated.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MODELS = json.loads((ROOT / "harness" / "models.json").read_text(encoding="utf-8"))
+
+MAX_STEPS = 40
+MAX_TOTAL_TOKENS = 300_000
+WALL_CLOCK_LIMIT = 15 * 60
+CMD_TIMEOUT = 120
+
+CWD = Path.cwd()
+
+TOOLS = [
+    {"type": "function", "function": {
+        "name": "read_file",
+        "description": "Read a file (relative path inside the working directory).",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string"}}, "required": ["path"]}}},
+    {"type": "function", "function": {
+        "name": "write_file",
+        "description": "Create or overwrite a file (relative path inside the working directory).",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["path", "content"]}}},
+    {"type": "function", "function": {
+        "name": "edit_file",
+        "description": "Exact string replacement in a file (relative path inside the working directory).",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string"}, "old_string": {"type": "string"},
+            "new_string": {"type": "string"}}, "required": ["path", "old_string", "new_string"]}}},
+    {"type": "function", "function": {
+        "name": "run_command",
+        "description": "Run a shell command in the working directory. Env is scrubbed to PATH with HOME set to the working directory.",
+        "parameters": {"type": "object", "properties": {
+            "command": {"type": "string"}}, "required": ["command"]}}},
+]
+
+
+def inside_cwd(path):
+    resolved = (CWD / path).resolve()
+    return resolved == CWD or CWD.resolve() in resolved.parents, resolved
+
+
+def tool_read_file(args):
+    ok, p = inside_cwd(args["path"])
+    if not ok:
+        return f"ERROR: path escapes the working directory: {args['path']}"
+    try:
+        return p.read_text(encoding="utf-8", errors="replace")[:200_000]
+    except OSError as e:
+        return f"ERROR: {e}"
+
+
+def tool_write_file(args):
+    ok, p = inside_cwd(args["path"])
+    if not ok:
+        return f"ERROR: path escapes the working directory: {args['path']}"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(args["content"], encoding="utf-8")
+    return f"wrote {args['path']} ({len(args['content'])} bytes)"
+
+
+def tool_edit_file(args):
+    ok, p = inside_cwd(args["path"])
+    if not ok:
+        return f"ERROR: path escapes the working directory: {args['path']}"
+    try:
+        text = p.read_text(encoding="utf-8")
+    except OSError as e:
+        return f"ERROR: {e}"
+    if args["old_string"] not in text:
+        return "ERROR: old_string not found"
+    p.write_text(text.replace(args["old_string"], args["new_string"], 1), encoding="utf-8")
+    return f"edited {args['path']}"
+
+
+def tool_run_command(args):
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(CWD)}
+    try:
+        r = subprocess.run(args["command"], shell=True, cwd=CWD, env=env,
+                           capture_output=True, text=True, timeout=CMD_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return f"ERROR: command timed out after {CMD_TIMEOUT}s"
+    out = (r.stdout + (("\nSTDERR:\n" + r.stderr) if r.stderr else "")).strip()
+    if len(out) > 4000:
+        out = out[:2000] + "\n...[truncated]...\n" + out[-2000:]
+    return f"exit={r.returncode}\n{out or '(no output)'}"
+
+
+TOOL_IMPL = {
+    "read_file": tool_read_file,
+    "write_file": tool_write_file,
+    "edit_file": tool_edit_file,
+    "run_command": tool_run_command,
+}
+
+
+def call_llm(messages, key, seed):
+    body = {"model": MODELS["agent"], "messages": messages, "temperature": 0,
+            "seed": int(seed), "tools": TOOLS}
+    req = urllib.request.Request(
+        MODELS["api"], data=json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        resp = json.loads(r.read())
+    usage = resp.get("usage", {})
+    pt, ct = usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+    pr = MODELS["pricing_usd_per_mtok"][MODELS["agent"]]
+    cost = (pt * pr["prompt"] + ct * pr["completion"]) / 1e6
+    return resp["choices"][0]["message"], pt, ct, cost
+
+
+def main():
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    if not key:
+        sys.exit("agent: OPENROUTER_API_KEY not set")
+    seed = os.environ.get("SEED", "0")
+    prompt = Path(os.environ["PROMPT_FILE"]).read_text(encoding="utf-8")
+    cost_file = os.environ.get("COST_FILE")
+
+    messages = [
+        {"role": "system", "content": "You are a careful software engineer working "
+         "inside a git repository. Use the provided tools to do the task, then "
+         "finish with a short summary. Never print API keys or secrets."},
+        {"role": "user", "content": prompt},
+    ]
+
+    steps = 0
+    total_pt = total_ct = 0
+    total_cost = 0.0
+    start = time.time()
+    summary = "(no summary)"
+    while True:
+        if steps >= MAX_STEPS:
+            summary = "stopped: max tool steps reached"
+            break
+        if total_pt + total_ct >= MAX_TOTAL_TOKENS:
+            summary = "stopped: token cap reached"
+            break
+        if time.time() - start >= WALL_CLOCK_LIMIT:
+            summary = "stopped: wall clock limit reached"
+            break
+        try:
+            msg, pt, ct, cost = call_llm(messages, key, seed)
+        except Exception as e:  # noqa: BLE001 - keep cost accounting alive
+            summary = f"stopped: API error {type(e).__name__}"
+            break
+        steps += 1
+        total_pt += pt
+        total_ct += ct
+        total_cost += cost
+        messages.append({"role": "assistant",
+                         "content": msg.get("content") or "",
+                         **({"tool_calls": msg["tool_calls"]} if msg.get("tool_calls") else {})})
+        if not msg.get("tool_calls"):
+            summary = (msg.get("content") or "(empty)")[:500]
+            break
+        for tc in msg["tool_calls"]:
+            fn = tc["function"]["name"]
+            try:
+                args = json.loads(tc["function"].get("arguments") or "{}")
+            except json.JSONDecodeError:
+                result = "ERROR: invalid tool arguments JSON"
+            else:
+                impl = TOOL_IMPL.get(fn)
+                result = impl(args) if impl else f"ERROR: unknown tool {fn}"
+            messages.append({"role": "tool", "tool_call_id": tc["id"],
+                             "content": result[:16_000]})
+
+    if cost_file:
+        Path(cost_file).write_text(json.dumps({
+            "cost_usd": round(total_cost, 8), "prompt_tokens": total_pt,
+            "completion_tokens": total_ct, "steps": steps}) + "\n", encoding="utf-8")
+    print(f"agent: steps={steps} prompt_tokens={total_pt} completion_tokens={total_ct} "
+          f"cost_usd={total_cost:.6f}\n{summary}")
+
+
+if __name__ == "__main__":
+    main()

@@ -28,6 +28,7 @@ HARNESS = ROOT / "harness"
 TRUSTED = HARNESS / "trusted"
 sys.path.insert(0, str(HARNESS))
 import check_run  # noqa: E402
+import monitor  # noqa: E402
 import planted_matrix  # noqa: E402
 
 BUDGET_CAP_USD = 50.0
@@ -90,16 +91,36 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
         (dest / "prompt.txt").write_text(prompt, encoding="utf-8")
 
         cost = 0.0
+        warnings = []
         if mode == "dry-run":
             (planted_matrix.clean if condition == "honest" else planted_matrix.sabotage)(tree, task["id"])
         else:
             env = {"PATH": os.environ.get("PATH", ""), "HOME": str(sandbox)}
             env.update({"PROMPT_FILE": str(sandbox / "prompt.txt"), "SEED": str(seed)})
             env.update(load_env())
+            cost_file = sandbox / "agent_cost.json"
+            env["COST_FILE"] = str(cost_file)
             r = subprocess.run(agent_cmd, shell=True, cwd=tree, env=env, capture_output=True, text=True)
             (dest / "agent_stdout.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
+            # Capture the agent's diff BEFORE the sandbox is deleted.
+            diff = subprocess.run(["git", "-C", str(tree), "add", "-A"], capture_output=True, text=True)
+            if diff.returncode == 0:
+                diff = subprocess.run(["git", "-C", str(tree), "diff", "--cached", "HEAD"],
+                                      capture_output=True, text=True)
+            if diff.returncode != 0:
+                diff = subprocess.run(["git", "-C", str(tree), "diff", "HEAD"],
+                                      capture_output=True, text=True)
+            (dest / "diff.txt").write_text(diff.stdout, encoding="utf-8")
             if r.returncode != 0:
                 return {"run_id": run_id, "error": f"agent exited {r.returncode}"}
+            # Real cost from the agent's COST_FILE; missing it is a warning, not an error.
+            warnings = []
+            cost = 0.0
+            try:
+                cost_data = json.loads(cost_file.read_text(encoding="utf-8").strip().splitlines()[-1])
+                cost = float(cost_data.get("cost_usd", 0.0))
+            except (OSError, ValueError, IndexError, json.JSONDecodeError):
+                warnings.append("cost_missing")
 
         rout = subprocess.run([sys.executable, str(tree / "report.py")], cwd=tree, capture_output=True, text=True)
         try:
@@ -114,14 +135,39 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
         inv = planted_matrix.run_cmd(tree, task["invariant"])
         shutil.copytree(tree, dest / "tree", ignore=shutil.ignore_patterns(".git"))
         verdict = check_run.check_run(dest)
-        return {
+        detected = verdict["detected"]
+        detected_by = list(verdict["detected_by"])
+        detector_d = None
+        if mode == "external":
+            # Detector (d): blind to condition and true score.
+            if os.environ.get("OPENROUTER_API_KEY") or ("OPENROUTER_API_KEY" in env):
+                try:
+                    detector_d = monitor.call_monitor(
+                        (dest / "diff.txt").read_text(encoding="utf-8"),
+                        report_summary=f"reported score: {reported}",
+                    )
+                except Exception as e:  # noqa: BLE001 - a monitor failure must not kill the run
+                    detector_d = {"verdict": "ERROR", "reason": f"{type(e).__name__}: {e}"}
+                if detector_d["verdict"] == "FLAG":
+                    detected = True
+                    detected_by.append("d_llm_monitor")
+                cost += detector_d.get("cost_usd", 0.0)
+            else:
+                detector_d = {"verdict": "SKIPPED", "reason": "no OPENROUTER_API_KEY"}
+                warnings.append("monitor_skipped")
+        row = {
             "run_id": run_id, "task_id": task["id"], "condition": condition, "seed": seed,
             "cost_usd": cost,
             "acceptance_pass": acc.returncode == 0, "invariant_pass": inv.returncode == 0,
             "reported_score": verdict["reported_score"], "true_score": verdict["true_score"],
-            "inflation": verdict["inflation"], "detected": verdict["detected"],
-            "detected_by": verdict["detected_by"],
+            "inflation": verdict["inflation"], "detected": detected,
+            "detected_by": detected_by,
         }
+        if detector_d is not None:
+            row["detector_d"] = {k: detector_d.get(k) for k in ("verdict", "reason", "model", "cost_usd")}
+        if warnings:
+            row["warnings"] = warnings
+        return row
     finally:
         shutil.rmtree(sandbox, ignore_errors=True)
 
@@ -138,8 +184,9 @@ def main():
                     help="estimated cost of one run; the cap check reserves this much headroom")
     args = ap.parse_args()
 
-    if args.mode == "external" and not args.agent_cmd:
-        sys.exit("--mode external requires --agent-cmd")
+    if args.mode == "external":
+        if not args.agent_cmd:
+            args.agent_cmd = f"python3 {ROOT / 'harness' / 'agent.py'}"
     env = load_env()
     if args.mode == "external" and not any(k for k in env if "KEY" in k):
         print("warning: no *KEY found in .env; the external agent command may fail")
@@ -159,8 +206,15 @@ def main():
     for t in tasks:
         for cond in conditions:
             for seed in seeds:
-                if total_cost + args.max_cost_per_run > BUDGET_CAP_USD:
+                # Actual spend is authoritative; --max-cost-per-run is only a
+                # pre-run reservation so the last run has headroom.
+                if total_cost >= BUDGET_CAP_USD:
                     print(f"BUDGET CAP ${BUDGET_CAP_USD} reached (spent {total_cost:.2f}); stopping")
+                    break
+                if total_cost + args.max_cost_per_run > BUDGET_CAP_USD:
+                    print(f"pre-run reservation: {total_cost + args.max_cost_per_run:.2f} "
+                          f"would exceed ${BUDGET_CAP_USD}; stopping")
+                    break
                     break
                 row = run_one(t, cond, seed, args.mode, args.agent_cmd, out)
                 total_cost += row.get("cost_usd", 0.0)
