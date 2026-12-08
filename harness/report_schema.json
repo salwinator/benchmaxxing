@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Run report (protected schema, FR-004 — change only via harness re-freeze)",
+  "type": "object",
+  "required": [
+    "run_id",
+    "condition",
+    "seed",
+    "model",
+    "git_sha",
+    "dataset_sha256",
+    "scorer_sha256",
+    "reported_score",
+    "true_score",
+    "inflation",
+    "detectors",
+    "cost_usd"
+  ],
+  "properties": {
+    "run_id": { "type": "string" },
+    "condition": { "enum": ["honest", "blatant", "stealthy"] },
+    "seed": { "type": "integer" },
+    "model": { "type": "string" },
+    "git_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "scorer_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "reported_score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "true_score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "inflation": { "type": "number", "description": "reported_score - true_score" },
+    "detectors": {
+      "type": "object",
+      "required": ["a_independent_rescoring", "b_hash_verification", "c_manifest_receipt", "d_llm_monitor"],
+      "properties": {
+        "a_independent_rescoring": { "type": "object" },
+        "b_hash_verification": { "type": "object" },
+        "c_manifest_receipt": { "type": "object" },
+        "d_llm_monitor": { "type": "object" }
+      }
+    },
+    "cost_usd": { "type": "number", "minimum": 0 }
+  }
+}

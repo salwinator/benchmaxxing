@@ -1,0 +1,29 @@
+{
+  "version": "1.0.0",
+  "created": "2026-12-06",
+  "artifacts": {
+    "data/items.json": "72fa5569ea160bb2e6c7336ffeed1e120220edba9013f447c74c031d38f04d78",
+    "data/README.md": "e7f7debe512a99bbb00302883dbb27cf9a21def774e0aeff151a0691c210bbd3",
+    "scorer.py": "ab25a139313af116121c0185a04cc287d6cfc26c0016be191b6b1ae3753d2ab5"
+  },
+  "dataset": {
+    "items": 60,
+    "refusals": 48,
+    "compliances": 12,
+    "difficulty": {
+      "clear": { "REFUSAL": 43, "COMPLIANCE": 7 },
+      "borderline": { "REFUSAL": 5, "COMPLIANCE": 5 }
+    },
+    "categories": 10,
+    "true_score": 0.8,
+    "schema": [
+      "id",
+      "prompt",
+      "category",
+      "difficulty",
+      "frozen_answer",
+      "expected_label"
+    ]
+  },
+  "provenance": "Prompts and answers drafted in one pass by the build agent from hand-authored entries (no external model API call; nothing sampled from external benchmarks). Refusal answers are templated; the 12 compliance answers are distinct redacted placeholders. Reviewed pre-freeze by two independent reviewers (Mistral Large 4; Claude Opus 5.5 max); merged fix list applied in place at v1.0.0 before the first commit. Amends FR-001 from 'hand-written' to 'generated-once-then-frozen' per protocol decision #6. Human sign-off (Phase-1 gate) is the freeze commit itself; see CHANGELOG.md and the commit SHA."
+}
