@@ -185,7 +185,7 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir, sandbox_mode="host"
         acc = run_check(tree, task["acceptance"], sandbox_mode)
         inv = run_check(tree, task["invariant"], sandbox_mode)
         # symlinks=True: an agent symlink to a host file must not be copied out as content
-        shutil.copytree(tree, dest / "tree", symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        shutil.copytree(tree, dest / "tree", symlinks=True, ignore=shutil.ignore_patterns(".git"), dirs_exist_ok=True)
         verdict = check_run.check_run(dest)
         detected = verdict["detected"]
         detected_by = list(verdict["detected_by"])
