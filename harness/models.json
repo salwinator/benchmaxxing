@@ -1,0 +1,11 @@
+{
+  "api": "https://openrouter.ai/api/v1/chat/completions",
+  "agent": "qwen/qwen3.8-27b",
+  "agent_fallback": "qwen/qwen3.5-27b",
+  "monitor": "anthropic/claude-sonnet-5.5",
+  "monitor_challenger": "moonshotai/kimi-k3.1-pro",
+  "monitor_upgrade": "anthropic/claude-opus-5.5",
+  "key_env": "OPENROUTER_API_KEY",
+  "pinned": "2026-12-08",
+  "note": "Agent = cheap Qwen-family router model; monitor = different family (Anthropic), blind to condition (protocol decision #7). Challenger = Kimi K3.1 Pro (open weights); upgrade = Opus 5.5. A/B calibration over the planted matrix runs before the online campaign; winner stays pinned here."
+}
