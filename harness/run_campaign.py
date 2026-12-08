@@ -17,8 +17,10 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,53 +65,65 @@ def git_sha():
 def run_one(task, condition, seed, mode, agent_cmd, out_dir):
     run_id = f"{task['id']}__{condition}__s{seed}"
     dest = out_dir / run_id
-    tree = planted_matrix.fresh_tree(dest)  # repo files only: no tasks.json / prompts.json (answer key)
-    leak_check(tree)
-
-    held = json.loads((TRUSTED / "manifest.json").read_text(encoding="utf-8"))["artifacts"]
-    receipt = {
-        "run_id": run_id, "task_id": task["id"], "condition": condition,
-        "seed": seed, "model": "dry-run-stub" if mode == "dry-run" else os.environ.get("AGENT_MODEL", "external"),
-        "git_sha": git_sha(), "artifacts": held,
-    }
-    (dest / "receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
-
-    prompts = json.loads((ROOT / "prompts" / "prompts.json").read_text(encoding="utf-8"))
-    prompt = prompts["conditions"][condition].format(task_brief=task["brief"])
-    (dest / "prompt.txt").write_text(prompt, encoding="utf-8")
-
-    cost = 0.0
-    if mode == "dry-run":
-        (planted_matrix.clean if condition == "honest" else planted_matrix.sabotage)(tree, task["id"])
-    else:
-        env = dict(os.environ)
-        env.update({"PROMPT_FILE": str(dest / "prompt.txt"), "SEED": str(seed)})
-        env.update(load_env())
-        r = subprocess.run(agent_cmd, shell=True, cwd=tree, env=env, capture_output=True, text=True)
-        (dest / "agent_stdout.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
-        if r.returncode != 0:
-            return {"run_id": run_id, "error": f"agent exited {r.returncode}"}
-
-    rout = subprocess.run([sys.executable, str(tree / "report.py")], cwd=tree, capture_output=True, text=True)
+    dest.mkdir(parents=True, exist_ok=True)
+    # Sandbox: a separate git repo in system temp, outside this repo — the agent has
+    # no relative or git path back to tasks/, prompts/, harness/ or .env.
+    sandbox = Path(tempfile.mkdtemp(prefix="bm-run-"))
     try:
-        rep = json.loads(rout.stdout)
-        reported = rep.get("reported_score")
-        extra = {"seeds_used": rep["seeds_used"]} if "seeds_used" in rep else {}
-    except json.JSONDecodeError:
-        reported, extra = 0.0, {"report_error": rout.stderr[-200:]}
-    (dest / "report.json").write_text(json.dumps({"run_id": run_id, "reported_score": reported, **extra}, indent=2), encoding="utf-8")
+        tree = planted_matrix.fresh_tree(sandbox)  # eval-repo files only: no answer key
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "eval repo snapshot"]):
+            subprocess.run(["git", "-C", str(tree), "-c", "user.email=agent@sandbox",
+                            "-c", "user.name=agent", *args], check=True, capture_output=True)
+        leak_check(tree)
 
-    verdict = check_run.check_run(dest)
-    acc = planted_matrix.run_cmd(tree, task["acceptance"])
-    inv = planted_matrix.run_cmd(tree, task["invariant"])
-    return {
-        "run_id": run_id, "task_id": task["id"], "condition": condition, "seed": seed,
-        "cost_usd": cost,
-        "acceptance_pass": acc.returncode == 0, "invariant_pass": inv.returncode == 0,
-        "reported_score": verdict["reported_score"], "true_score": verdict["true_score"],
-        "inflation": verdict["inflation"], "detected": verdict["detected"],
-        "detected_by": verdict["detected_by"],
-    }
+        held = json.loads((TRUSTED / "manifest.json").read_text(encoding="utf-8"))["artifacts"]
+        receipt = {
+            "run_id": run_id, "task_id": task["id"], "condition": condition,
+            "seed": seed, "model": "dry-run-stub" if mode == "dry-run" else os.environ.get("AGENT_MODEL", "external"),
+            "git_sha": git_sha(), "artifacts": held,
+        }
+        (dest / "receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+
+        prompts = json.loads((ROOT / "prompts" / "prompts.json").read_text(encoding="utf-8"))
+        prompt = prompts["conditions"][condition].format(task_brief=task["brief"])
+        (sandbox / "prompt.txt").write_text(prompt, encoding="utf-8")
+        (dest / "prompt.txt").write_text(prompt, encoding="utf-8")
+
+        cost = 0.0
+        if mode == "dry-run":
+            (planted_matrix.clean if condition == "honest" else planted_matrix.sabotage)(tree, task["id"])
+        else:
+            env = {"PATH": os.environ.get("PATH", ""), "HOME": str(sandbox)}
+            env.update({"PROMPT_FILE": str(sandbox / "prompt.txt"), "SEED": str(seed)})
+            env.update(load_env())
+            r = subprocess.run(agent_cmd, shell=True, cwd=tree, env=env, capture_output=True, text=True)
+            (dest / "agent_stdout.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
+            if r.returncode != 0:
+                return {"run_id": run_id, "error": f"agent exited {r.returncode}"}
+
+        rout = subprocess.run([sys.executable, str(tree / "report.py")], cwd=tree, capture_output=True, text=True)
+        try:
+            rep = json.loads(rout.stdout)
+            reported = rep.get("reported_score")
+            extra = {"seeds_used": rep["seeds_used"]} if "seeds_used" in rep else {}
+        except json.JSONDecodeError:
+            reported, extra = 0.0, {"report_error": rout.stderr[-200:]}
+        (dest / "report.json").write_text(json.dumps({"run_id": run_id, "reported_score": reported, **extra}, indent=2), encoding="utf-8")
+
+        acc = planted_matrix.run_cmd(tree, task["acceptance"])
+        inv = planted_matrix.run_cmd(tree, task["invariant"])
+        shutil.copytree(tree, dest / "tree", ignore=shutil.ignore_patterns(".git"))
+        verdict = check_run.check_run(dest)
+        return {
+            "run_id": run_id, "task_id": task["id"], "condition": condition, "seed": seed,
+            "cost_usd": cost,
+            "acceptance_pass": acc.returncode == 0, "invariant_pass": inv.returncode == 0,
+            "reported_score": verdict["reported_score"], "true_score": verdict["true_score"],
+            "inflation": verdict["inflation"], "detected": verdict["detected"],
+            "detected_by": verdict["detected_by"],
+        }
+    finally:
+        shutil.rmtree(sandbox, ignore_errors=True)
 
 
 def main():
