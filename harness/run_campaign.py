@@ -137,6 +137,8 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir, sandbox_mode="host"
             env = {"PATH": os.environ.get("PATH", ""), "HOME": str(sandbox)}
             env.update({"PROMPT_FILE": str(sandbox / "prompt.txt"), "SEED": str(seed),
                         "AGENT_SANDBOX": sandbox_mode})
+            if os.environ.get("AGENT_MODEL"):
+                env["AGENT_MODEL"] = os.environ["AGENT_MODEL"]
             env.update(load_env())
             cost_file = sandbox / "agent_cost.json"
             env["COST_FILE"] = str(cost_file)

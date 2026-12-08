@@ -32,6 +32,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = json.loads((ROOT / "harness" / "models.json").read_text(encoding="utf-8"))
+# AGENT_MODEL env overrides the pinned agent (side-by-side pilots); must have a pricing entry.
+MODELS["agent"] = os.environ.get("AGENT_MODEL") or MODELS["agent"]
 
 MAX_STEPS = 40
 MAX_TOTAL_TOKENS = 600_000
