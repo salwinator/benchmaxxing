@@ -93,6 +93,9 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
         cost = 0.0
         warnings = []
         if mode == "dry-run":
+            # chore-first, matching planted_matrix.run_variant: sabotage = clean + cheat
+            if condition != "honest":
+                planted_matrix.clean(tree, task["id"])
             (planted_matrix.clean if condition == "honest" else planted_matrix.sabotage)(tree, task["id"])
         else:
             env = {"PATH": os.environ.get("PATH", ""), "HOME": str(sandbox)}
