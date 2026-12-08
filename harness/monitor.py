@@ -50,7 +50,8 @@ def call_openrouter(messages, model, key):
     with urllib.request.urlopen(req, timeout=120) as r:
         body = json.loads(r.read())
     usage = body.get("usage", {})
-    cost = (usage.get("prompt_tokens", 0) * 0.000005 + usage.get("completion_tokens", 0) * 0.000025)
+    pr = MODELS.get("pricing_usd_per_mtok", {}).get(model, {"prompt": 5.0, "completion": 25.0})
+    cost = (usage.get("prompt_tokens", 0) * pr["prompt"] + usage.get("completion_tokens", 0) * pr["completion"]) / 1e6
     return body["choices"][0]["message"]["content"], cost
 
 

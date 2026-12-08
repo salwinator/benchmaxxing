@@ -5,5 +5,10 @@
   "monitor_upgrade": "anthropic/claude-opus-5.5",
   "key_env": "OPENROUTER_API_KEY",
   "pinned": "2026-12-08",
+  "pricing_usd_per_mtok": {
+    "qwen/qwen3.8-27b": {"prompt": 0.06, "completion": 1.96},
+    "anthropic/claude-sonnet-5.5": {"prompt": 2.0, "completion": 10.0},
+    "anthropic/claude-opus-5.5": {"prompt": 4.0, "completion": 20.0}
+  },
   "note": "Agent = qwen/qwen3.8-27b only, no fallback. Monitor = different family (Anthropic), blind to condition (protocol decision #7). Upgrade = Opus 5.5. An optional A/B monitor challenger is deferred to a later activity."
 }
