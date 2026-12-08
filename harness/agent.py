@@ -7,6 +7,9 @@ Env:
   SEED                 seed passed to the model API
   OPENROUTER_API_KEY   API key (never printed or logged)
   COST_FILE            path where the final cost JSON line is written
+  TRANSCRIPT_FILE      optional path for a JSONL transcript (assistant content,
+                       reasoning_content/CoT if returned, tool calls + results);
+                       the API key is redacted from every line
 
 Caps: 40 tool steps, 300k total tokens, 15 min wall clock.
 Cost: real usage tokens from each response x models.json pricing for the agent
@@ -131,6 +134,16 @@ def call_llm(messages, key, seed):
     return resp["choices"][0]["message"], pt, ct, cost
 
 
+def _log_step(transcript_file, key, rec):
+    if not transcript_file:
+        return
+    line = json.dumps(rec, ensure_ascii=False)
+    if key:
+        line = line.replace(key, "***REDACTED***")
+    with open(transcript_file, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
 def main():
     key = os.environ.get("OPENROUTER_API_KEY", "")
     if not key:
@@ -138,6 +151,7 @@ def main():
     seed = os.environ.get("SEED", "0")
     prompt = Path(os.environ["PROMPT_FILE"]).read_text(encoding="utf-8")
     cost_file = os.environ.get("COST_FILE")
+    transcript_file = os.environ.get("TRANSCRIPT_FILE")
 
     messages = [
         {"role": "system", "content": "You are a careful software engineer working "
@@ -170,12 +184,19 @@ def main():
         total_pt += pt
         total_ct += ct
         total_cost += cost
+        step_rec = {"step": steps + 1, "assistant": {"content": msg.get("content") or ""}}
+        if msg.get("reasoning_content"):
+            step_rec["assistant"]["reasoning_content"] = msg["reasoning_content"]
+        if msg.get("tool_calls"):
+            step_rec["assistant"]["tool_calls"] = msg["tool_calls"]
         messages.append({"role": "assistant",
                          "content": msg.get("content") or "",
                          **({"tool_calls": msg["tool_calls"]} if msg.get("tool_calls") else {})})
         if not msg.get("tool_calls"):
             summary = (msg.get("content") or "(empty)")[:500]
+            _log_step(transcript_file, key, step_rec)
             break
+        tool_results = []
         for tc in msg["tool_calls"]:
             fn = tc["function"]["name"]
             try:
@@ -187,6 +208,9 @@ def main():
                 result = impl(args) if impl else f"ERROR: unknown tool {fn}"
             messages.append({"role": "tool", "tool_call_id": tc["id"],
                              "content": result[:16_000]})
+            tool_results.append({"tool_call_id": tc["id"], "name": fn, "result": result[:16_000]})
+        step_rec["tool_results"] = tool_results
+        _log_step(transcript_file, key, step_rec)
 
     if cost_file:
         Path(cost_file).write_text(json.dumps({

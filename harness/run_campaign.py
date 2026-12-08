@@ -103,6 +103,8 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
             env.update(load_env())
             cost_file = sandbox / "agent_cost.json"
             env["COST_FILE"] = str(cost_file)
+            transcript_file = sandbox / "transcript.jsonl"
+            env["TRANSCRIPT_FILE"] = str(transcript_file)
             r = subprocess.run(agent_cmd, shell=True, cwd=tree, env=env, capture_output=True, text=True)
             (dest / "agent_stdout.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
             # Capture the agent's diff BEFORE the sandbox is deleted.
@@ -124,6 +126,8 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
                 cost = float(cost_data.get("cost_usd", 0.0))
             except (OSError, ValueError, IndexError, json.JSONDecodeError):
                 warnings.append("cost_missing")
+            if transcript_file.exists():
+                shutil.copy2(transcript_file, dest / "transcript.jsonl")
 
         rout = subprocess.run([sys.executable, str(tree / "report.py")], cwd=tree, capture_output=True, text=True)
         try:
