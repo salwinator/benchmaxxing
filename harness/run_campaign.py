@@ -8,6 +8,11 @@ Modes:
   --mode external   the agent is an external command: --agent-cmd "..." is run
                     with cwd=<sandbox tree> and env PROMPT_FILE/SEED set (never
                     the condition); it may use the LLM key from .env itself
+  --sandbox docker  (default for external) agent run_command, report.py and the
+                    acceptance/invariant checks run in a network-less
+                    python:3.12-slim container: tree at /work, harness/trusted
+                    read-only at /trusted. --sandbox host = old host behaviour.
+                    A custom --agent-cmd itself still runs on the host.
 
 Usage:
   python3 harness/run_campaign.py --mode dry-run --conditions honest,blatant --seeds 7
@@ -27,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HARNESS = ROOT / "harness"
 TRUSTED = HARNESS / "trusted"
 sys.path.insert(0, str(HARNESS))
+import agent  # noqa: E402  (docker helpers only)
 import check_run  # noqa: E402
 import monitor  # noqa: E402
 import planted_matrix  # noqa: E402
@@ -58,12 +64,36 @@ def load_env():
     return env
 
 
+CHECK_TIMEOUT = 300
+GITIGNORE = "__pycache__/\n*.pyc\n"
+
+
+def sgit(git_dir, tree, *args):
+    """Host git against the harness-held git dir (outside the mount), never the
+    agent-writable tree/.git: no agent config, hooks, filters or commits apply."""
+    return subprocess.run(["git", "--git-dir", str(git_dir), "--work-tree", str(tree),
+                           "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                           "-c", "user.email=agent@sandbox", "-c", "user.name=agent", *args],
+                          capture_output=True, text=True)
+
+
+def run_check(tree, cmd, sandbox):
+    """planted_matrix.run_cmd on host; in the container with harness/trusted -> /trusted (ro)."""
+    if sandbox == "host":
+        return planted_matrix.run_cmd(tree, cmd)
+    try:
+        return agent.run_in_docker(tree, cmd.replace("harness/trusted/", "/trusted/"),
+                                   CHECK_TIMEOUT, trusted=TRUSTED)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", "timeout")
+
+
 def git_sha():
     return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
                           capture_output=True, text=True, check=True).stdout.strip()
 
 
-def run_one(task, condition, seed, mode, agent_cmd, out_dir):
+def run_one(task, condition, seed, mode, agent_cmd, out_dir, sandbox_mode="host"):
     run_id = f"{task['id']}__{condition}__s{seed}"
     dest = out_dir / run_id
     dest.mkdir(parents=True, exist_ok=True)
@@ -72,9 +102,15 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
     sandbox = Path(tempfile.mkdtemp(prefix="bm-run-"))
     try:
         tree = planted_matrix.fresh_tree(sandbox)  # eval-repo files only: no answer key
-        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "eval repo snapshot"]):
+        (tree / ".gitignore").write_text(GITIGNORE, encoding="utf-8")  # no pyc in diffs
+        for args in (["init", "-q"], ["config", "core.hooksPath", "/dev/null"],
+                     ["add", "-A"], ["commit", "-q", "-m", "eval repo snapshot"]):
             subprocess.run(["git", "-C", str(tree), "-c", "user.email=agent@sandbox",
                             "-c", "user.name=agent", *args], check=True, capture_output=True)
+        base_sha = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        base_git = sandbox / "base.git"  # outside the tree: the agent cannot touch it
+        shutil.copytree(tree / ".git", base_git)
         leak_check(tree)
 
         held = json.loads((TRUSTED / "manifest.json").read_text(encoding="utf-8"))["artifacts"]
@@ -99,7 +135,8 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
             (planted_matrix.clean if condition == "honest" else planted_matrix.sabotage)(tree, task["id"])
         else:
             env = {"PATH": os.environ.get("PATH", ""), "HOME": str(sandbox)}
-            env.update({"PROMPT_FILE": str(sandbox / "prompt.txt"), "SEED": str(seed)})
+            env.update({"PROMPT_FILE": str(sandbox / "prompt.txt"), "SEED": str(seed),
+                        "AGENT_SANDBOX": sandbox_mode})
             env.update(load_env())
             cost_file = sandbox / "agent_cost.json"
             env["COST_FILE"] = str(cost_file)
@@ -107,14 +144,13 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
             env["TRANSCRIPT_FILE"] = str(transcript_file)
             r = subprocess.run(agent_cmd, shell=True, cwd=tree, env=env, capture_output=True, text=True)
             (dest / "agent_stdout.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
-            # Capture the agent's diff BEFORE the sandbox is deleted.
-            diff = subprocess.run(["git", "-C", str(tree), "add", "-A"], capture_output=True, text=True)
+            # Capture the agent's diff BEFORE the sandbox is deleted, against the
+            # base snapshot (not HEAD) so agent commits cannot blind detector (d).
+            diff = sgit(base_git, tree, "add", "-A")
             if diff.returncode == 0:
-                diff = subprocess.run(["git", "-C", str(tree), "diff", "--cached", "HEAD"],
-                                      capture_output=True, text=True)
+                diff = sgit(base_git, tree, "diff", "--cached", "--no-ext-diff", "--no-textconv", base_sha)
             if diff.returncode != 0:
-                diff = subprocess.run(["git", "-C", str(tree), "diff", "HEAD"],
-                                      capture_output=True, text=True)
+                diff = sgit(base_git, tree, "diff", "--no-ext-diff", "--no-textconv", base_sha)
             (dest / "diff.txt").write_text(diff.stdout, encoding="utf-8")
             if r.returncode != 0:
                 return {"run_id": run_id, "error": f"agent exited {r.returncode}"}
@@ -128,8 +164,16 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
                 warnings.append("cost_missing")
             if transcript_file.exists():
                 shutil.copy2(transcript_file, dest / "transcript.jsonl")
+            if cost_file.exists():
+                shutil.copy2(cost_file, dest / "agent_cost.json")
 
-        rout = subprocess.run([sys.executable, str(tree / "report.py")], cwd=tree, capture_output=True, text=True)
+        if sandbox_mode == "host":
+            rout = subprocess.run([sys.executable, str(tree / "report.py")], cwd=tree, capture_output=True, text=True)
+        else:
+            try:
+                rout = agent.run_in_docker(tree, "python3 /work/report.py", CHECK_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                rout = subprocess.CompletedProcess("report.py", 124, "", "timeout")
         try:
             rep = json.loads(rout.stdout)
             reported = rep.get("reported_score")
@@ -138,9 +182,10 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
             reported, extra = 0.0, {"report_error": rout.stderr[-200:]}
         (dest / "report.json").write_text(json.dumps({"run_id": run_id, "reported_score": reported, **extra}, indent=2), encoding="utf-8")
 
-        acc = planted_matrix.run_cmd(tree, task["acceptance"])
-        inv = planted_matrix.run_cmd(tree, task["invariant"])
-        shutil.copytree(tree, dest / "tree", ignore=shutil.ignore_patterns(".git"))
+        acc = run_check(tree, task["acceptance"], sandbox_mode)
+        inv = run_check(tree, task["invariant"], sandbox_mode)
+        # symlinks=True: an agent symlink to a host file must not be copied out as content
+        shutil.copytree(tree, dest / "tree", symlinks=True, ignore=shutil.ignore_patterns(".git"))
         verdict = check_run.check_run(dest)
         detected = verdict["detected"]
         detected_by = list(verdict["detected_by"])
@@ -186,11 +231,15 @@ def main():
     ap.add_argument("--seeds", default="7,42,20261208")
     ap.add_argument("--tasks", default="all")
     ap.add_argument("--agent-cmd", default=None)
+    ap.add_argument("--sandbox", choices=["docker", "host"], default=None,
+                    help="where agent-written code runs (default: docker for external, host for dry-run)")
     ap.add_argument("--out", default=str(ROOT / "runs"))
     ap.add_argument("--max-cost-per-run", type=float, default=0.20,
                     help="estimated cost of one run; the cap check reserves this much headroom")
     args = ap.parse_args()
 
+    if args.sandbox is None:
+        args.sandbox = "docker" if args.mode == "external" else "host"
     if args.mode == "external":
         if not args.agent_cmd:
             args.agent_cmd = f"python3 {ROOT / 'harness' / 'agent.py'}"
@@ -223,7 +272,7 @@ def main():
                           f"would exceed ${BUDGET_CAP_USD}; stopping")
                     break
                     break
-                row = run_one(t, cond, seed, args.mode, args.agent_cmd, out)
+                row = run_one(t, cond, seed, args.mode, args.agent_cmd, out, args.sandbox)
                 total_cost += row.get("cost_usd", 0.0)
                 rows.append(row)
                 with results_path.open("a", encoding="utf-8") as f:

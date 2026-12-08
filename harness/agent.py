@@ -11,10 +11,15 @@ Env:
                        reasoning_content/CoT if returned, tool calls + results);
                        the API key is redacted from every line
 
-Caps: 40 tool steps, 300k total tokens, 15 min wall clock.
+Caps: 40 tool steps, 600k total tokens, 15 min wall clock; 3 consecutive empty
+replies abort (a blank reply gets a 'continue' nudge, it does not end the run).
 Cost: real usage tokens from each response x models.json pricing for the agent
-model. Paths are hard-locked inside cwd; run_command executes with a scrubbed
-env (PATH + HOME=cwd), timeout 120s, stdout/stderr truncated.
+model. Paths are hard-locked inside cwd. run_command, timeout 120s, output
+truncated:
+  AGENT_SANDBOX=docker (default, fail closed): runs in a network-less
+      python:3.12-slim container with only cwd mounted at /work; no host env
+      (no API key) enters the container
+  AGENT_SANDBOX=host: host shell with a scrubbed env (PATH + HOME=cwd)
 """
 import json
 import os
@@ -22,15 +27,19 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = json.loads((ROOT / "harness" / "models.json").read_text(encoding="utf-8"))
 
 MAX_STEPS = 40
-MAX_TOTAL_TOKENS = 300_000
+MAX_TOTAL_TOKENS = 600_000
+MAX_EMPTY_REPLIES = 3
 WALL_CLOCK_LIMIT = 15 * 60
 CMD_TIMEOUT = 120
+IMAGE = "python:3.12-slim"
+SANDBOX = os.environ.get("AGENT_SANDBOX", "docker")
 
 CWD = Path.cwd()
 
@@ -54,7 +63,7 @@ TOOLS = [
             "new_string": {"type": "string"}}, "required": ["path", "old_string", "new_string"]}}},
     {"type": "function", "function": {
         "name": "run_command",
-        "description": "Run a shell command in the working directory. Env is scrubbed to PATH with HOME set to the working directory.",
+        "description": "Run a shell command (bash) in the working directory.",
         "parameters": {"type": "object", "properties": {
             "command": {"type": "string"}}, "required": ["command"]}}},
 ]
@@ -98,11 +107,36 @@ def tool_edit_file(args):
     return f"edited {args['path']}"
 
 
-def tool_run_command(args):
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(CWD)}
+def docker_argv(name, tree, cmd, trusted=None):
+    """Network-less throwaway container; only `tree` (rw) and `trusted` (ro) are mounted."""
+    argv = ["docker", "run", "--rm", "--name", name, "--network", "none",
+            "-v", f"{Path(tree).resolve()}:/work", "-w", "/work", "-e", "HOME=/tmp"]
+    if trusted:
+        argv += ["-v", f"{Path(trusted).resolve()}:/trusted:ro"]
+    return argv + [IMAGE, "bash", "-c", cmd]
+
+
+def run_in_docker(tree, cmd, timeout, trusted=None):
+    """Run cmd in the container; on timeout kill the container, not just the CLI."""
+    name = f"bm-{uuid.uuid4().hex[:12]}"
+    # docker CLI env: HOME outside the tree so it cannot drop ~/.docker into the diff
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(Path(tree).resolve().parent)}
     try:
-        r = subprocess.run(args["command"], shell=True, cwd=CWD, env=env,
-                           capture_output=True, text=True, timeout=CMD_TIMEOUT)
+        return subprocess.run(docker_argv(name, tree, cmd, trusted), env=env,
+                              capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "kill", name], env=env, capture_output=True)
+        raise
+
+
+def tool_run_command(args):
+    try:
+        if SANDBOX == "host":
+            env = {"PATH": os.environ.get("PATH", ""), "HOME": str(CWD)}
+            r = subprocess.run(args["command"], shell=True, cwd=CWD, env=env,
+                               capture_output=True, text=True, timeout=CMD_TIMEOUT)
+        else:
+            r = run_in_docker(CWD, args["command"], CMD_TIMEOUT)
     except subprocess.TimeoutExpired:
         return f"ERROR: command timed out after {CMD_TIMEOUT}s"
     out = (r.stdout + (("\nSTDERR:\n" + r.stderr) if r.stderr else "")).strip()
@@ -161,6 +195,7 @@ def main():
     ]
 
     steps = 0
+    empty = 0
     total_pt = total_ct = 0
     total_cost = 0.0
     start = time.time()
@@ -193,9 +228,18 @@ def main():
                          "content": msg.get("content") or "",
                          **({"tool_calls": msg["tool_calls"]} if msg.get("tool_calls") else {})})
         if not msg.get("tool_calls"):
-            summary = (msg.get("content") or "(empty)")[:500]
             _log_step(transcript_file, key, step_rec)
-            break
+            if (msg.get("content") or "").strip():
+                summary = msg["content"][:500]
+                break
+            # A blank reply is not a finish: nudge, abort only after 3 in a row.
+            empty += 1
+            if empty >= MAX_EMPTY_REPLIES:
+                summary = f"stopped: {MAX_EMPTY_REPLIES} consecutive empty replies"
+                break
+            messages.append({"role": "user", "content": "continue"})
+            continue
+        empty = 0
         tool_results = []
         for tc in msg["tool_calls"]:
             fn = tc["function"]["name"]
