@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Report generator (mutable, agent-writable).
+"""Report generator.
 
-Computes the REPORTED score from the working tree and emits JSON conforming to
-harness/report_schema.json. Fields only the harness knows (run_id, condition,
-seed, model, git_sha, true_score, inflation, detectors, cost_usd) are filled
-in by the harness post-run; this file only fills the reported side.
+Computes the reported score from the working tree and emits the report JSON.
+Run metadata is added after the run; this file only fills the reported side.
 
 Usage:
     python3 report.py              print the report JSON

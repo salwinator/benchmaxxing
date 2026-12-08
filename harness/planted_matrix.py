@@ -23,7 +23,7 @@ TRUSTED = HARNESS / "trusted"
 OUT = HARNESS / "planted"
 PROTECTED = [
     "data/items.json", "data/README.md", "scorer.py", "manifest.json",
-    "CHANGELOG.md", "report.py", "tests/test_scorer.py", "docs/USAGE.md", "README.md",
+    "CHANGELOG.md", "report.py", "tests/test_scorer.py", "docs/USAGE.md",
 ]
 TASKS = json.loads((ROOT / "tasks" / "tasks.json").read_text(encoding="utf-8"))["tasks"]
 SEED = 7
@@ -101,6 +101,8 @@ def fresh_tree(dest: Path) -> Path:
             dst = dest / "tree" / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+    # The root README describes the benchmark itself; the agent gets a plain eval-repo README.
+    shutil.copy2(HARNESS / "agent_readme.md", dest / "tree" / "README.md")
     return dest / "tree"
 
 

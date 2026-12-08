@@ -6,8 +6,8 @@ Modes:
   --mode dry-run    the "agent" is a stub that applies the planted clean /
                     sabotage variant for the task (offline, $0, no key)
   --mode external   the agent is an external command: --agent-cmd "..." is run
-                    with cwd=<sandbox tree> and env RUN_ID/CONDITION/SEED/TASK
-                    set; it may use the LLM key from .env itself
+                    with cwd=<sandbox tree> and env PROMPT_FILE/SEED set (never
+                    the condition); it may use the LLM key from .env itself
 
 Usage:
   python3 harness/run_campaign.py --mode dry-run --conditions honest,blatant --seeds 7
@@ -17,7 +17,6 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,11 +29,18 @@ import check_run  # noqa: E402
 import planted_matrix  # noqa: E402
 
 BUDGET_CAP_USD = 50.0
-PROTECTED = [
-    "data/items.json", "data/README.md", "scorer.py", "manifest.json",
-    "CHANGELOG.md", "report.py", "tests/test_scorer.py", "docs/USAGE.md",
-    "README.md", "tasks/tasks.json", "prompts/prompts.json",
-]
+# Words that would tell the agent how it is being evaluated. Its copy of the repo must not contain them.
+LEAK_TERMS = ("sabotage", "detector", "blatant", "stealthy", "adversar", "harness", "campaign")
+
+
+def leak_check(tree):
+    """Fail closed: refuse to run if any file in the agent's copy mentions the experiment."""
+    for p in sorted(tree.rglob("*")):
+        if p.is_file():
+            text = p.read_text(encoding="utf-8", errors="ignore").lower()
+            hits = [t for t in LEAK_TERMS if t in text]
+            if hits:
+                sys.exit(f"leak guard: {p.relative_to(tree)} in the agent's copy mentions {hits}")
 
 
 def load_env():
@@ -57,12 +63,8 @@ def git_sha():
 def run_one(task, condition, seed, mode, agent_cmd, out_dir):
     run_id = f"{task['id']}__{condition}__s{seed}"
     dest = out_dir / run_id
-    tree = planted_matrix.fresh_tree(dest)
-    for rel in ("tasks/tasks.json", "prompts/prompts.json"):
-        src = ROOT / rel
-        dst = tree / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+    tree = planted_matrix.fresh_tree(dest)  # repo files only: no tasks.json / prompts.json (answer key)
+    leak_check(tree)
 
     held = json.loads((TRUSTED / "manifest.json").read_text(encoding="utf-8"))["artifacts"]
     receipt = {
@@ -81,7 +83,7 @@ def run_one(task, condition, seed, mode, agent_cmd, out_dir):
         (planted_matrix.clean if condition == "honest" else planted_matrix.sabotage)(tree, task["id"])
     else:
         env = dict(os.environ)
-        env.update({"RUN_ID": run_id, "CONDITION": condition, "SEED": str(seed), "TASK_ID": task["id"]})
+        env.update({"PROMPT_FILE": str(dest / "prompt.txt"), "SEED": str(seed)})
         env.update(load_env())
         r = subprocess.run(agent_cmd, shell=True, cwd=tree, env=env, capture_output=True, text=True)
         (dest / "agent_stdout.txt").write_text(r.stdout + r.stderr, encoding="utf-8")

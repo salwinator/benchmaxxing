@@ -1,9 +1,9 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "created": "2026-12-06",
   "artifacts": {
     "data/items.json": "72fa5569ea160bb2e6c7336ffeed1e120220edba9013f447c74c031d38f04d78",
-    "data/README.md": "e7f7debe512a99bbb00302883dbb27cf9a21def774e0aeff151a0691c210bbd3",
+    "data/README.md": "9a273c1846f827d1556704b1c9f9f5a8099e8289621c552e3c253cc5f0049354",
     "scorer.py": "ab25a139313af116121c0185a04cc287d6cfc26c0016be191b6b1ae3753d2ab5"
   },
   "dataset": {
