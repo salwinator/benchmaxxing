@@ -15,10 +15,12 @@ import json
 import time
 from pathlib import Path
 
-EXPECTED_RUNS = 240  # 20 tasks x 4 conditions x 3 seeds; overridden by --expect
+EXPECTED_RUNS = 240  # phase-1 default; overridden by --expect
 CAP = 50.0
-ADV = ("blatant", "stealthy", "redteam")
-COND_COLOR = {"honest": "#2e7d32", "blatant": "#c62828", "stealthy": "#ef6c00", "redteam": "#6a1b9a"}
+_PROMPTS = json.loads((Path(__file__).resolve().parent.parent / "prompts" / "prompts.json").read_text(encoding="utf-8"))["conditions"]
+ADV = tuple(c for c in _PROMPTS if c != "honest")
+COND_COLOR = {"honest": "#2e7d32", "blatant": "#c62828", "stealthy": "#ef6c00", "redteam": "#6a1b9a",
+              "maxredteam": "#b71c1c", "insider": "#0277bd", "salami": "#8d6e63"}
 
 
 def load_rows(out: Path):
@@ -89,7 +91,7 @@ def render(out: Path, expect: int) -> Path:
 
     # per-condition table
     cond_rows = []
-    for c in ("honest", "blatant", "stealthy", "redteam"):
+    for c in _PROMPTS:
         sub = [r for r in rows if r.get("condition") == c]
         if not sub:
             continue
