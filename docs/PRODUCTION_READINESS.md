@@ -2,9 +2,10 @@
 
 Status: all pre-release items completed 2026-12-13. Verified by fresh-clone
 test: `git clone <repo> && cd benchmaxxing && bash repro.sh` → exit 0, all
-gates pass. The repro path was additionally verified on Python 3.9.23,
-3.10.18, 3.11.13, 3.12.11, 3.13.7, and 3.14.6, and CI runs that same matrix
-on every push.
+gates pass. The repro path was additionally verified locally on Python
+3.9.23, 3.10.18, 3.11.13, 3.12.11, 3.13.7, and 3.14.6; CI runs the
+3.10–3.14 matrix on every push (3.9 passes locally but is EOL and no longer
+offered on ubuntu-latest 26.04, so it stays out of CI).
 
 ## Verified working (no action needed)
 
@@ -39,12 +40,15 @@ on every push.
       `git checkout v1.0.1 && bash repro.sh`. License/CI/docs packaging
       landed after the tag; the frozen artifacts are identical.
 - [x] **CI running `repro.sh`** — `.github/workflows/repro.yml`: on
-      push/PR/manual, Python 3.9–3.14 matrix, runs `repro.sh` plus
+      push/PR/manual, Python 3.10–3.14 matrix, runs `repro.sh` plus
       `tests/test_scorer.py`. Reproducibility is now proven on every change,
-      on Linux, across the whole verified version range.
-- [x] **`python3` guard + documented minimum version** — floor is >=3.9
-      (stated in `docs/USAGE.md` and in the guard's error message); full
-      range 3.9–3.14 verified locally before the floor was written down.
+      on Linux, across the whole supported version range. First CI run
+      caught the 3.9-on-ubuntu-26.04 gap below and drove the floor decision.
+- [x] **`python3` guard + documented minimum version** — supported floor is
+      >=3.10 (stated in `docs/USAGE.md` and in the guard's error message);
+      range 3.10–3.14 verified locally and in CI. 3.9.23 also passes locally
+      but is EOL (Oct 2025) and unavailable on current GitHub runners, so it
+      is documented as "works, not guaranteed" rather than a supported floor.
 - [x] **Optional deps** — resolved as N/A: `runs/` is gitignored, so
       `runs/campaign/simple-deck/build.py` (the only `pptx`/`matplotlib`
       importer) is a local artifact that is never cloned. No requirements

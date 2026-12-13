@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if ! command -v python3 >/dev/null 2>&1; then
-  echo "error: python3 is required (>=3.9; verified on 3.9-3.14)" >&2
+  echo "error: python3 >=3.10 is required (verified on 3.10-3.14)" >&2
   exit 1
 fi
 
