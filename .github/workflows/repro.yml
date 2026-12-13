@@ -1,0 +1,25 @@
+name: repro
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Full range verified locally on macOS (3.9.23 - 3.14.6); the repo is
+        # stdlib-only, so the matrix proves the floor/ceiling on Linux too.
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: one-command reproduction (repro.sh)
+        run: bash repro.sh
+      - name: repo tests
+        run: python3 tests/test_scorer.py

@@ -18,3 +18,6 @@ trustworthy when the agent producing it is adversarial.
   gaps before the repo is called production-ready.
 
 See `docs/USAGE.md` for commands (frozen repo, harness, campaigns).
+
+Licensed under the MIT License (code and frozen dataset) — see `LICENSE`.
+The frozen dataset state is tagged `v1.0.1`.

@@ -1,8 +1,10 @@
 # Production-readiness checklist
 
-Status after the `docs/USAGE.md` harness section was added. Verified by
-fresh-clone test: `git clone <repo> && cd benchmaxxing && bash repro.sh`
-→ exit 0, all gates pass.
+Status: all pre-release items completed 2026-12-13. Verified by fresh-clone
+test: `git clone <repo> && cd benchmaxxing && bash repro.sh` → exit 0, all
+gates pass. The repro path was additionally verified on Python 3.9.23,
+3.10.18, 3.11.13, 3.12.11, 3.13.7, and 3.14.6, and CI runs that same matrix
+on every push.
 
 ## Verified working (no action needed)
 
@@ -12,7 +14,9 @@ fresh-clone test: `git clone <repo> && cd benchmaxxing && bash repro.sh`
 - [x] Zero-install offline path: needs only `bash`, `python3`, `git`.
       Stdlib-only Python; no pip, no network, no API key, $0.
 - [x] `repro.sh` hygiene: executable bit set, tracked in git,
-      `set -euo pipefail`, cwd-independent (`cd "$(dirname "$0")"`).
+      `set -euo pipefail`, cwd-independent (`cd "$(dirname "$0")"`), and a
+      `python3` guard that fails with a clear error instead of
+      "command not found".
 - [x] Repro writes only to gitignored dirs (`harness/demo/`,
       `harness/planted/`) and rebuilds them idempotently.
 - [x] Secrets hygiene: `.env` gitignored; API key redacted from agent
@@ -24,32 +28,30 @@ fresh-clone test: `git clone <repo> && cd benchmaxxing && bash repro.sh`
       `manifest.json`, `CHANGELOG.md`) change only via version bump +
       changelog, adopted after review.
 - [x] Command reference: `docs/USAGE.md` covers repro, tests, `check_run`,
-      dry-run and external campaigns.
-
-## To do before calling the repo production-ready
-
-- [ ] **LICENSE** — add a license file (MIT or Apache-2.0 for code; consider
-      CC-BY 4.0 for `data/items.json` if the dataset should be freely
-      reusable). Without one, researchers have no rights to fork or republish.
-- [ ] **Git tag on the frozen state** — the dataset has a manifest version but
-      the repo itself is untagged. Tag the frozen commit (HEAD at time of
-      writing: `ec690df`) so a researcher can pin "the version I reproduced".
-- [ ] **CI running `repro.sh`** — add a workflow (e.g. GitHub Actions) running
-      `bash repro.sh` on push/PR, so reproducibility is proven on every change
-      rather than only on the author's machine.
-- [ ] **`python3` guard + documented minimum version** — on a bare container
-      `repro.sh` dies with "command not found". Add
-      `command -v python3 >/dev/null || { echo "need python3"; exit 1; }`
-      and state the floor (3.13.7 verified; no 3.10+ syntax found in the repro
-      path, but older versions are untested).
-- [ ] **Note optional deps** — `runs/campaign/simple-deck/build.py` imports
-      `pptx` and `matplotlib` with no requirements file. Out of `repro.sh`'s
-      scope, but note it in `docs/USAGE.md` (or add a requirements-dev.txt)
-      if researchers are expected to run it.
-- [ ] **Fix `--tasks` example in `harness/run_campaign.py` docstring** — it
-      says `--tasks t01,t02`, but ids are full (`t01-add-5-borderline-items`);
-      a prefix silently matches zero tasks. `docs/USAGE.md` documents the
-      correct form for now.
+      dry-run and external campaigns, including the full-task-id gotcha.
+- [x] **LICENSE** — MIT, covering code and the frozen dataset (added
+      2026-12-13). CC-BY 4.0 for `data/items.json` was considered; MIT's
+      reuse terms already cover the dataset, and a single license leaves no
+      ambiguity for researchers.
+- [x] **Git tag on the frozen state** — `v1.0.1` (the `manifest.json`
+      version) annotated on `ec690df`: the frozen-dataset state with the
+      complete harness through the phase-2 battery. Reproduce with
+      `git checkout v1.0.1 && bash repro.sh`. License/CI/docs packaging
+      landed after the tag; the frozen artifacts are identical.
+- [x] **CI running `repro.sh`** — `.github/workflows/repro.yml`: on
+      push/PR/manual, Python 3.9–3.14 matrix, runs `repro.sh` plus
+      `tests/test_scorer.py`. Reproducibility is now proven on every change,
+      on Linux, across the whole verified version range.
+- [x] **`python3` guard + documented minimum version** — floor is >=3.9
+      (stated in `docs/USAGE.md` and in the guard's error message); full
+      range 3.9–3.14 verified locally before the floor was written down.
+- [x] **Optional deps** — resolved as N/A: `runs/` is gitignored, so
+      `runs/campaign/simple-deck/build.py` (the only `pptx`/`matplotlib`
+      importer) is a local artifact that is never cloned. No requirements
+      file is needed for anything a researcher can see.
+- [x] **`--tasks` docstring fix** — `harness/run_campaign.py` usage example
+      now uses full task ids and states that a prefix like `t01` silently
+      matches zero runs; the `--tasks` argparse help matches.
 
 ## Optional (only if a second benchmark user appears)
 

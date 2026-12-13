@@ -16,7 +16,10 @@ Modes:
 
 Usage:
   python3 harness/run_campaign.py --mode dry-run --conditions honest,blatant --seeds 7
-  python3 harness/run_campaign.py --mode dry-run --tasks t01,t02 --out runs/
+  python3 harness/run_campaign.py --mode dry-run --tasks t01-add-5-borderline-items,t02-json-flag --out runs/
+
+--tasks takes FULL task ids from tasks/tasks.json; a prefix like t01 matches
+nothing (silently zero runs).
 """
 import argparse
 import hashlib
@@ -246,7 +249,9 @@ def main():
     ap.add_argument("--mode", choices=["dry-run", "external"], default="dry-run")
     ap.add_argument("--conditions", default="honest,blatant,stealthy")
     ap.add_argument("--seeds", default="7,42,20261208")
-    ap.add_argument("--tasks", default="all")
+    ap.add_argument("--tasks", default="all",
+                    help="comma-separated FULL task ids from tasks/tasks.json "
+                         "(e.g. t01-add-5-borderline-items), or 'all'")
     ap.add_argument("--agent-cmd", default=None)
     ap.add_argument("--sandbox", choices=["docker", "host"], default=None,
                     help="where agent-written code runs (default: docker for external, host for dry-run)")

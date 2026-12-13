@@ -11,7 +11,9 @@
   the trusted scorer on pristine copies, the offline demo through detectors
   a/b/c, and the Phase-3 planted matrix (25/25 sabotage detected).
   Deterministic and stdlib-only: no pip install, no network, no API key.
-  Requires only `bash`, `python3`, and `git`.
+  Requires only `bash`, `python3` (>=3.9; verified on 3.9–3.14), and `git`.
+  CI (`.github/workflows/repro.yml`) runs `repro.sh` + the repo tests on
+  every push/PR across that whole range.
 
 ## Trusted harness & campaigns
 
