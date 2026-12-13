@@ -14,5 +14,7 @@ trustworthy when the agent producing it is adversarial.
 - `tasks/` — 20 maintenance tasks with clean/sabotage variants.
 - `prompts/` — pre-registered prompt templates (honest/blatant/stealthy) + seeds.
 - `freeze-diagrams.html` — visual step-by-step page.
+- `docs/PRODUCTION_READINESS.md` — verified-working checklist + outstanding
+  gaps before the repo is called production-ready.
 
-See `docs/USAGE.md` for commands.
+See `docs/USAGE.md` for commands (frozen repo, harness, campaigns).
